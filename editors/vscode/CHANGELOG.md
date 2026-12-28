@@ -9,7 +9,9 @@
   repository with such a file could name its own annotation processor and have
   it run, despite `-proc:none`, when the javac check or a debug build ran in a
   trusted workspace. A path containing a control character or a double quote is
-  now refused, with a message naming the file, before `javac` starts.
+  now refused, with a message naming the file, before `javac` starts. So are
+  source paths, class paths and main class names that start with `-` or `@`,
+  which `javac` and `java` read as options or as a file of options.
 
 ### Fixed
 - **Enum `values()`/`valueOf()` resolve inside the enum's own file.** The

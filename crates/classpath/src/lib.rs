@@ -17,7 +17,7 @@ mod maven;
 mod resolve;
 mod zip;
 
-pub use argfile::write_argfile;
+pub use argfile::{join_class_path, write_argfile};
 pub use index::TypeEntry;
 use index::TypeIndex;
 /// Re-exported so the server's `javac` locator can reuse this crate's

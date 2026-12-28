@@ -330,11 +330,11 @@ fn run_javac(
         .arg("-encoding")
         .arg("UTF-8");
     if !jars.is_empty() {
-        match std::env::join_paths(jars) {
+        match jvl_classpath::join_class_path(jars) {
             Ok(joined) => {
                 command.arg("-cp").arg(joined);
             }
-            Err(e) => return Err(format!("unrepresentable classpath entry: {e}")),
+            Err(e) => return Err(format!("cannot pass the class path to javac -cp: {e}")),
         }
     }
     command
@@ -554,8 +554,8 @@ mod tests {
         std::fs::remove_dir_all(&root).ok();
     }
 
-    /// Same rule as the server's `javac` check: a file name from the project
-    /// must not be able to add options such as an annotation processor.
+    /// Same rule as the server's `javac` check: a name from the project must
+    /// not be able to add options such as an annotation processor.
     #[cfg(unix)]
     #[test]
     fn a_source_file_name_cannot_add_javac_options() {
@@ -568,8 +568,12 @@ mod tests {
         let hostile = root.join("A.java\n-proc:only\n-processor\nEvil\n-Ax=.java");
 
         let err = run_javac(&javac, &[hostile], &[], &root).unwrap_err();
-
         assert!(err.contains("A.java"), "names the file: {err}");
+
+        let jars = [PathBuf::from("@evil.jar")];
+        let err = run_javac(&javac, &[root.join("A.java")], &jars, &root).unwrap_err();
+        assert!(err.contains("@evil.jar"), "names the entry: {err}");
+
         assert!(!marker.exists(), "javac must not have been started");
         std::fs::remove_dir_all(&root).ok();
     }

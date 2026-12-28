@@ -445,6 +445,30 @@ fn classpath_entry_with_separator_fails_loud() {
     }
 }
 
+/// `javac` replaces an argument that starts with `@` by the words in that
+/// file, wherever it stands. Neither path list may be read that way.
+#[test]
+fn a_path_list_is_never_an_argument_file() {
+    let list = || vec![PathBuf::from("@evil/classes")];
+    for (classpath_entries, sourcepath_entries) in [(list(), vec![]), (vec![], list())] {
+        let config = RunConfig {
+            javac_path: PathBuf::from("/nonexistent/javac-never-spawned"),
+            source_files: vec![],
+            classpath_entries,
+            sourcepath_entries,
+            timeout: Duration::from_secs(10),
+            source_level: SourceLevel::None,
+        };
+        let slot: SharedChild = Arc::new(StdMutex::new(None));
+        match run(config, &slot, &LeakedReaders::new()) {
+            RunOutcome::SpawnError(msg) => {
+                assert!(msg.contains("@evil/classes"), "names the entry: {msg}");
+            }
+            _ => panic!("expected the run to be refused"),
+        }
+    }
+}
+
 /// The project controls its file names. One that would add options to the
 /// argument file (here an annotation processor, which `-proc:none` exists to
 /// prevent) must stop the run before `javac` starts.

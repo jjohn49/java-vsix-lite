@@ -733,29 +733,17 @@ fn run_in_scratch(
     // enabled, so modern-but-preview syntax isn't reported as an error.
     cmd.args(source_level_args(config.source_level));
     if !config.classpath_entries.is_empty() {
-        match std::env::join_paths(&config.classpath_entries) {
+        match jvl_classpath::join_class_path(&config.classpath_entries) {
             Ok(joined) => {
                 cmd.arg("-cp").arg(joined);
             }
             // Fail loud, never degrade silently: dropping `-cp` here would
             // "work" but produce a wall of misleading cannot-find-symbol
-            // diagnostics for every dependency type. Name the offending
-            // entry (the one that itself fails a single-entry join — i.e.
-            // contains the platform's path-list separator) so the user can
-            // actually act on it.
-            Err(_) => {
-                let offender = config
-                    .classpath_entries
-                    .iter()
-                    .find(|p| std::env::join_paths(std::iter::once(*p)).is_err());
-                return RunOutcome::SpawnError(match offender {
-                    Some(p) => format!(
-                        "classpath entry contains the platform path-list separator and cannot \
-                         be passed to javac -cp: {}",
-                        p.display()
-                    ),
-                    None => "classpath entries cannot be joined for javac -cp".to_string(),
-                });
+            // diagnostics for every dependency type.
+            Err(err) => {
+                return RunOutcome::SpawnError(format!(
+                    "cannot pass the class path to javac -cp: {err}"
+                ));
             }
         }
     }
@@ -764,25 +752,14 @@ fn run_in_scratch(
     // sourcepath would silently reintroduce the cross-module false positives
     // this whole mechanism exists to avoid.
     if !config.sourcepath_entries.is_empty() {
-        match std::env::join_paths(&config.sourcepath_entries) {
+        match jvl_classpath::join_class_path(&config.sourcepath_entries) {
             Ok(joined) => {
                 cmd.arg("-sourcepath").arg(joined);
             }
-            Err(_) => {
-                let offender = config
-                    .sourcepath_entries
-                    .iter()
-                    .find(|p| std::env::join_paths(std::iter::once(*p)).is_err());
-                return RunOutcome::SpawnError(match offender {
-                    Some(p) => format!(
-                        "source-root entry contains the platform path-list separator and cannot \
-                         be passed to javac -sourcepath: {}",
-                        p.display()
-                    ),
-                    None => {
-                        "source-root entries cannot be joined for javac -sourcepath".to_string()
-                    }
-                });
+            Err(err) => {
+                return RunOutcome::SpawnError(format!(
+                    "cannot pass the source roots to javac -sourcepath: {err}"
+                ));
             }
         }
     }
