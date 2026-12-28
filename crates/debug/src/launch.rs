@@ -317,7 +317,7 @@ fn run_javac(
     use std::process::{Command, Stdio};
 
     let argfile = scratch.join("sources.txt");
-    if let Err(e) = write_argfile(&argfile, sources) {
+    if let Err(e) = jvl_classpath::write_argfile(&argfile, sources) {
         return Err(format!("could not write javac argfile: {e}"));
     }
 
@@ -419,23 +419,6 @@ fn create_fresh_scratch_dir() -> Option<PathBuf> {
         }
     }
     None
-}
-
-/// One (double-quoted, backslash/quote-escaped) path per line — a `javac`
-/// `@argfile`, keeping large projects under `ARG_MAX`.
-fn write_argfile(path: &Path, files: &[PathBuf]) -> std::io::Result<()> {
-    let mut content = String::new();
-    for file in files {
-        let escaped = file
-            .display()
-            .to_string()
-            .replace('\\', "\\\\")
-            .replace('"', "\\\"");
-        content.push('"');
-        content.push_str(&escaped);
-        content.push_str("\"\n");
-    }
-    std::fs::write(path, content)
 }
 
 #[cfg(test)]
@@ -568,6 +551,26 @@ mod tests {
             !roots.contains(&root.join("plain/src/main/java")),
             "{roots:?}"
         );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// Same rule as the server's `javac` check: a file name from the project
+    /// must not be able to add options such as an annotation processor.
+    #[cfg(unix)]
+    #[test]
+    fn a_source_file_name_cannot_add_javac_options() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = temp_root("argfile");
+        let marker = root.join("javac-started");
+        let javac = root.join("fake-javac.sh");
+        std::fs::write(&javac, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).unwrap();
+        std::fs::set_permissions(&javac, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let hostile = root.join("A.java\n-proc:only\n-processor\nEvil\n-Ax=.java");
+
+        let err = run_javac(&javac, &[hostile], &[], &root).unwrap_err();
+
+        assert!(err.contains("A.java"), "names the file: {err}");
+        assert!(!marker.exists(), "javac must not have been started");
         std::fs::remove_dir_all(&root).ok();
     }
 

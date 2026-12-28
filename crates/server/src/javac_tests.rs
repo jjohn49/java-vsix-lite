@@ -445,6 +445,39 @@ fn classpath_entry_with_separator_fails_loud() {
     }
 }
 
+/// The project controls its file names. One that would add options to the
+/// argument file (here an annotation processor, which `-proc:none` exists to
+/// prevent) must stop the run before `javac` starts.
+#[cfg(unix)]
+#[test]
+fn a_source_file_name_cannot_add_javac_options() {
+    let dir = std::env::temp_dir().join(format!("jvl-javac-argfile-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let marker = dir.join("javac-started");
+    let script = write_slow_fake_javac(&dir, &marker, 0);
+    let hostile = dir.join("A.java\n-proc:only\n-processor\nEvil\n-Ax=.java");
+    std::fs::write(&hostile, "class A {}").unwrap();
+
+    let config = RunConfig {
+        javac_path: script,
+        source_files: collect_source_files(std::slice::from_ref(&dir)),
+        classpath_entries: vec![],
+        sourcepath_entries: vec![],
+        timeout: Duration::from_secs(10),
+        source_level: SourceLevel::None,
+    };
+    assert_eq!(config.source_files, vec![hostile]);
+    let slot: SharedChild = Arc::new(StdMutex::new(None));
+    let outcome = run(config, &slot, &LeakedReaders::new());
+
+    match outcome {
+        RunOutcome::SpawnError(msg) => assert!(msg.contains("A.java"), "names the file: {msg}"),
+        _ => panic!("expected the run to be refused"),
+    }
+    assert!(!marker.exists(), "javac must not have been started");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// A unique temp directory for the module-resolution tests, canonicalized so
 /// comparisons against `nearest_module_root`'s canonicalized inputs hold on
 /// platforms where the temp dir is itself behind a symlink (macOS `/var`).

@@ -24,7 +24,7 @@
 | **Zip-slip / path traversal** (malicious JAR) | Read entries by name only; reject `..` and absolute paths; never extract to disk implicitly. | M4. Zip-slip corpus. |
 | **Zip-bomb / decompression bomb** | Cap per-entry and total decompressed bytes; bounded, streaming reads. | M4. Zip-bomb corpus. |
 | **Malformed `.class` parsing** | `cafebabe` (pure Rust, memory-safe); wrapper is `#![forbid(unsafe_code)]`; fuzzed. | M4 / fuzz target M8. |
-| **Command injection** (crafted project/path names) | Spawn tools via `argv` arrays — never a shell string; canonicalize tool paths; refuse paths outside the workspace. | M6. |
+| **Command injection** (crafted project/path names) | Spawn tools via `argv` arrays — never a shell string; canonicalize tool paths; refuse paths outside the workspace. A `javac` argument file is a second parser behind `argv`: a line break in a file name ends its quoted path and injects options, so both writers share `jvl_classpath::write_argfile`, which refuses control characters and double quotes and starts nothing. | M6. `argfile` unit tests; `a_source_file_name_cannot_add_javac_options` in the server and the debugger. |
 | **Supply chain (Rust)** | Committed `Cargo.lock`; `cargo-deny` (advisories/licenses/bans/sources). No build-time downloads. | M0 (gate live). |
 | **Supply chain (npm)** | Committed `package-lock.json`; `npm ci`; `npm audit` gate. | M0 (gate live). |
 | **Supply chain (Java tier jar)** | Vendored, pinned, **checksum-verified** prebuilt jar; provenance recorded; **no runtime download/exec**. | M7. |

@@ -716,7 +716,7 @@ fn run_in_scratch(
     leaked: &LeakedReaders,
 ) -> RunOutcome {
     let argfile_path = scratch.join("sources.argfile");
-    if let Err(err) = write_argfile(&argfile_path, &config.source_files) {
+    if let Err(err) = jvl_classpath::write_argfile(&argfile_path, &config.source_files) {
         return RunOutcome::SpawnError(format!("failed to write argfile: {err}"));
     }
 
@@ -914,24 +914,6 @@ fn create_fresh_scratch_dir() -> Option<PathBuf> {
         }
     }
     None
-}
-
-/// Write one (double-quoted, backslash/quote-escaped) path per line — a
-/// `javac` `@argfile`, used instead of a giant command line to stay well
-/// under `ARG_MAX` for large projects.
-fn write_argfile(path: &Path, files: &[PathBuf]) -> std::io::Result<()> {
-    let mut content = String::new();
-    for f in files {
-        content.push('"');
-        let escaped = f
-            .display()
-            .to_string()
-            .replace('\\', "\\\\")
-            .replace('"', "\\\"");
-        content.push_str(&escaped);
-        content.push_str("\"\n");
-    }
-    std::fs::write(path, content)
 }
 
 #[cfg(test)]
