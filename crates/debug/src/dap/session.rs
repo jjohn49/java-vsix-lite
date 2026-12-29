@@ -347,6 +347,12 @@ impl Session {
             .filter(|c| !c.is_empty())
             .ok_or_else(|| "Missing required launch attribute \"mainClass\".".to_string())?
             .to_string();
+        // Security: without a launch.json this comes from a file name, and
+        // `java` reads options until it finds a class name. A word that starts
+        // with `-` is an option, and one that starts with `@` is a file of them.
+        if main_class.starts_with(['-', '@']) {
+            return Err(format!("Not a class name: {main_class:?}"));
+        }
         let jdk_home = args.jdk_home.clone().map(PathBuf::from);
         let java = launch::locate_java(jdk_home.as_deref())
             .ok_or_else(|| "No JDK found. Set java-vsix-lite.jdk.home.".to_string())?;
@@ -381,8 +387,8 @@ impl Session {
         self.source_roots = plan.source_roots;
         self.scratch_dir = plan.scratch_dir;
 
-        let joined = std::env::join_paths(&plan.classpath)
-            .map_err(|e| format!("Unrepresentable classpath entry: {e}"))?;
+        let joined = jvl_classpath::join_class_path(&plan.classpath)
+            .map_err(|e| format!("Cannot pass the class path to java -cp: {e}"))?;
         let mut command = tokio::process::Command::new(&java);
         command
             .args(&args.vm_args)

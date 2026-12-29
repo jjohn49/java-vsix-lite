@@ -524,6 +524,61 @@ fn uncaught_exception_stops_with_exception_info() {
     dap.expect_exit();
 }
 
+/// Without a launch.json the open file's name becomes the main class, and
+/// the project picks its file names. `java` reads a word that starts with `-`
+/// as an option, and one that starts with `@` as a file full of them, also
+/// right after `-cp`. None of these may start it.
+#[cfg(unix)]
+#[test]
+fn a_launch_cannot_add_java_options() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = temp_root("options");
+    let marker = root.join("java-started");
+    let java = root.join("jdk/bin/java");
+    std::fs::create_dir_all(java.parent().unwrap()).unwrap();
+    std::fs::write(&java, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).unwrap();
+    std::fs::set_permissions(&java, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    for (main_class, class_path, culprit) in [
+        ("-javaagent:evil.jar", "classes", "-javaagent:evil.jar"),
+        (" @evil", "classes", "@evil"),
+        ("demo.Main", "@evil/classes", "@evil/classes"),
+        ("demo.Main", "-J-javaagent:x.jar", "-J-javaagent:x.jar"),
+        (
+            "demo.Main",
+            "-J--patch-module=java.base=x",
+            "-J--patch-module=java.base=x",
+        ),
+        ("demo.Main", "-foo", "-foo"),
+    ] {
+        let mut dap = Dap::spawn();
+        dap.request("initialize", json!({ "adapterID": "java-vsix-lite" }));
+        let seq = dap.send(
+            "launch",
+            json!({
+                "mainClass": main_class,
+                "classPaths": [class_path],
+                "cwd": root.to_string_lossy(),
+                "__jvlJdkHome": root.join("jdk").to_string_lossy(),
+            }),
+        );
+        let response = dap.until("launch response", |m| {
+            m["type"] == "response" && m["request_seq"] == json!(seq)
+        });
+        assert_eq!(response["success"], json!(false), "{response}");
+        assert!(
+            response["message"]
+                .as_str()
+                .is_some_and(|message| message.contains(culprit)),
+            "names the value: {response}"
+        );
+        assert!(!marker.exists(), "java must not have been started");
+        dap.request("disconnect", json!({}));
+        dap.expect_exit();
+    }
+    std::fs::remove_dir_all(&root).ok();
+}
+
 /// `evaluate` is deliberately unsupported (no expression evaluation, no
 /// method invocation in the debuggee) — the response must say so politely.
 #[test]

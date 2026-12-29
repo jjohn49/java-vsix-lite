@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, RwLock};
 
+mod argfile;
 mod class_info;
 use jvl_types::jvm_signature as generics;
 mod gradle;
@@ -16,6 +17,7 @@ mod maven;
 mod resolve;
 mod zip;
 
+pub use argfile::{join_class_path, write_argfile};
 pub use index::TypeEntry;
 use index::TypeIndex;
 /// Re-exported so the server's `javac` locator can reuse this crate's
