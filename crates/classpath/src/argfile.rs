@@ -48,8 +48,9 @@ pub fn write_argfile(path: &Path, sources: &[PathBuf]) -> io::Result<()> {
 /// An entry that cannot be part of it is an error that names the entry.
 /// Leaving it out would report every type in it as missing.
 ///
-/// Security: `-cp` does not protect its value from being read as an argument
-/// file, so a list that starts with `@` is refused.
+/// Security: `-cp` does not protect its value. A list that starts with `@` is
+/// read as an argument file, one that starts with `-J` as an option of the JVM
+/// that runs `javac`. Both are refused.
 pub fn join_class_path(entries: &[PathBuf]) -> Result<OsString, String> {
     let joined = std::env::join_paths(entries).map_err(|err| {
         let culprit = entries.iter().find(|e| std::env::join_paths([e]).is_err());
@@ -58,9 +59,9 @@ pub fn join_class_path(entries: &[PathBuf]) -> Result<OsString, String> {
             None => err.to_string(),
         }
     })?;
-    if joined.as_encoded_bytes().starts_with(b"@") {
+    if let Some(b'@' | b'-') = joined.as_encoded_bytes().first() {
         return Err(format!(
-            "a list that starts with @ would be read as an argument file: {:?}. \
+            "a list that starts with @ or - would be read as an option: {:?}. \
              Use an absolute path",
             entries[0]
         ));
