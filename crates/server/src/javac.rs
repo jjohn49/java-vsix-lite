@@ -725,6 +725,10 @@ fn run_in_scratch(
         // MANDATORY (see the module doc comment): annotation processors are
         // arbitrary code execution. Never remove or make this optional.
         .arg("-proc:none")
+        // Since Java 17 javac also starts plugins of any jar on the class path
+        // unless it has a processor path of its own. The scratch folder has none.
+        .arg("-processorpath")
+        .arg(scratch)
         .arg("-Xmaxerrs")
         .arg("200")
         .arg("-d")

@@ -327,6 +327,10 @@ fn run_javac(
     command
         .arg("-g")
         .arg("-proc:none")
+        // Since Java 17 javac also starts plugins of any jar on the class path
+        // unless it has a processor path of its own. The scratch folder has none.
+        .arg("-processorpath")
+        .arg(scratch)
         .arg("-encoding")
         .arg("UTF-8");
     if !jars.is_empty() {
