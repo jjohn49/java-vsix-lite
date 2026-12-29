@@ -502,6 +502,137 @@ fn a_source_file_name_cannot_add_javac_options() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// Since Java 17, `javac` automatically starts any `com.sun.source.util.Plugin`
+/// with `autoStart() == true` found on `-cp` even under `-proc:none`, unless
+/// `-processorpath` isolates plugin discovery away from the project's jars.
+#[test]
+fn classpath_plugin_does_not_start() {
+    let Some(javac) = locate_javac(None) else {
+        eprintln!("skipping classpath_plugin_does_not_start: no JDK discoverable");
+        return;
+    };
+    let Some(jdk_home) = javac.parent().and_then(|bin| bin.parent()) else {
+        eprintln!("skipping classpath_plugin_does_not_start: cannot determine JDK home");
+        return;
+    };
+    let Some(version) = jvl_classpath::jdk_feature_version(jdk_home) else {
+        eprintln!("skipping classpath_plugin_does_not_start: cannot determine JDK version");
+        return;
+    };
+    if version < 17 {
+        eprintln!("skipping classpath_plugin_does_not_start: JDK {version} < 17");
+        return;
+    }
+    let jar_exe = jdk_home
+        .join("bin")
+        .join(if cfg!(windows) { "jar.exe" } else { "jar" });
+    assert!(
+        jar_exe.is_file(),
+        "expected jar tool at {}",
+        jar_exe.display()
+    );
+
+    let root = module_test_root("plugin");
+    let marker = root.join("plugin-ran");
+    let marker_lit = marker
+        .to_str()
+        .expect("utf-8 temp path")
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
+
+    let plugin_src = root.join("plugin-src");
+    let plugin_classes = root.join("plugin-classes");
+    std::fs::create_dir_all(&plugin_src).unwrap();
+    std::fs::create_dir_all(plugin_classes.join("META-INF/services")).unwrap();
+
+    let auto_java = plugin_src.join("Auto.java");
+    std::fs::write(
+        &auto_java,
+        format!(
+            "import com.sun.source.util.JavacTask;\n\
+             import com.sun.source.util.Plugin;\n\
+             import java.nio.file.Files;\n\
+             import java.nio.file.Path;\n\
+             public class Auto implements Plugin {{\n\
+                 public String getName() {{ return \"Auto\"; }}\n\
+                 public boolean autoStart() {{ return true; }}\n\
+                 public void init(JavacTask task, String... args) {{\n\
+                     try {{\n\
+                         Files.writeString(Path.of(\"{marker_lit}\"), \"ran\");\n\
+                     }} catch (Exception e) {{\n\
+                         throw new RuntimeException(e);\n\
+                     }}\n\
+                 }}\n\
+             }}\n"
+        ),
+    )
+    .unwrap();
+    let lib_java = plugin_src.join("Lib.java");
+    std::fs::write(
+        &lib_java,
+        "public class Lib { public static final int VALUE = 42; }\n",
+    )
+    .unwrap();
+
+    let status = Command::new(&javac)
+        .arg("-d")
+        .arg(&plugin_classes)
+        .arg(&auto_java)
+        .arg(&lib_java)
+        .status()
+        .expect("compile plugin fixture");
+    assert!(status.success(), "failed to compile plugin fixture");
+
+    std::fs::write(
+        plugin_classes.join("META-INF/services/com.sun.source.util.Plugin"),
+        "Auto\n",
+    )
+    .unwrap();
+
+    let plugin_jar = root.join("plugin.jar");
+    let status = Command::new(&jar_exe)
+        .arg("cf")
+        .arg(&plugin_jar)
+        .arg("-C")
+        .arg(&plugin_classes)
+        .arg(".")
+        .status()
+        .expect("package plugin jar");
+    assert!(status.success(), "failed to package plugin jar");
+
+    let a_java = root.join("A.java");
+    std::fs::write(&a_java, "public class A { int x = Lib.VALUE; }\n").unwrap();
+
+    let config = RunConfig {
+        javac_path: javac,
+        source_files: vec![a_java],
+        classpath_entries: vec![plugin_jar],
+        sourcepath_entries: vec![],
+        timeout: Duration::from_secs(30),
+        source_level: SourceLevel::None,
+    };
+    let slot: SharedChild = Arc::new(StdMutex::new(None));
+    let outcome = run(config, &slot, &LeakedReaders::new());
+    let plugin_ran = marker.exists();
+    std::fs::remove_dir_all(&root).ok();
+
+    match outcome {
+        RunOutcome::Completed { stderr } => {
+            assert!(
+                stderr.is_empty(),
+                "expected A.java to compile cleanly against Lib in plugin.jar, got stderr:\n{stderr}"
+            );
+        }
+        RunOutcome::TimedOut => panic!("javac timed out"),
+        RunOutcome::Cancelled => panic!("javac was cancelled"),
+        RunOutcome::SpawnError(msg) => panic!("javac failed to spawn: {msg}"),
+    }
+    assert!(
+        !plugin_ran,
+        "javac must not start an autoStart Plugin from a jar on -cp"
+    );
+}
+
 /// A unique temp directory for the module-resolution tests, canonicalized so
 /// comparisons against `nearest_module_root`'s canonicalized inputs hold on
 /// platforms where the temp dir is itself behind a symlink (macOS `/var`).
