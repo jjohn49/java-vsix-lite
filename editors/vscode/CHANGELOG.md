@@ -12,6 +12,10 @@
   now refused, with a message naming the file, before `javac` starts. So are
   source paths, class paths and main class names that start with `-` or `@`,
   which `javac` and `java` read as options or as a file of options.
+- **A library can no longer start its own `javac` plugin.** Since Java 17
+  `javac` starts plugins it finds in the jars of the class path by itself, even
+  with `-proc:none`. The javac check and debug builds in a trusted workspace now
+  give `javac` an empty processor path, so it finds none.
 
 ### Fixed
 - **Enum `values()`/`valueOf()` resolve inside the enum's own file.** The
