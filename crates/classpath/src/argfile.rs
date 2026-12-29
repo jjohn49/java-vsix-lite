@@ -162,21 +162,31 @@ mod tests {
     }
 
     /// `java` and `javac` replace an argument that starts with `@` by the
-    /// words in that file, also when it follows `-cp`.
+    /// words in that file, and `javac` forwards `-J` to its JVM, also right
+    /// after `-cp` or `-sourcepath`.
     #[test]
     fn a_class_path_is_never_an_argument_file() {
-        let relative = PathBuf::from("@evil/classes");
         let jar = PathBuf::from("/deps/a.jar");
 
-        let err = join_class_path(&[relative.clone(), jar.clone()]).unwrap_err();
-        assert!(err.contains("@evil/classes"), "names the entry: {err}");
+        for entry in [
+            "@evil/classes",
+            "-J-javaagent:x.jar",
+            "-J--patch-module=java.base=x",
+            "-foo",
+        ] {
+            let relative = PathBuf::from(entry);
+            let err = join_class_path(&[relative.clone(), jar.clone()]).unwrap_err();
+            assert!(err.contains(entry), "names the entry: {err}");
 
-        // Further along, the same entry is an ordinary folder.
-        let entries = [jar, relative];
-        assert_eq!(
-            join_class_path(&entries).unwrap(),
-            std::env::join_paths(&entries).unwrap()
-        );
+            // Further along, an entry without the platform path separator is an ordinary folder.
+            if std::env::join_paths([&relative]).is_ok() {
+                let entries = [jar.clone(), relative];
+                assert_eq!(
+                    join_class_path(&entries).unwrap(),
+                    std::env::join_paths(&entries).unwrap()
+                );
+            }
+        }
     }
 
     /// Leaving such an entry out would report every type in it as missing.

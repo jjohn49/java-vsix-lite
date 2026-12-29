@@ -543,6 +543,13 @@ fn a_launch_cannot_add_java_options() {
         ("-javaagent:evil.jar", "classes", "-javaagent:evil.jar"),
         (" @evil", "classes", "@evil"),
         ("demo.Main", "@evil/classes", "@evil/classes"),
+        ("demo.Main", "-J-javaagent:x.jar", "-J-javaagent:x.jar"),
+        (
+            "demo.Main",
+            "-J--patch-module=java.base=x",
+            "-J--patch-module=java.base=x",
+        ),
+        ("demo.Main", "-foo", "-foo"),
     ] {
         let mut dap = Dap::spawn();
         dap.request("initialize", json!({ "adapterID": "java-vsix-lite" }));

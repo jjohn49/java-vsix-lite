@@ -574,9 +574,16 @@ mod tests {
         let err = run_javac(&javac, &[hostile], &[], &root).unwrap_err();
         assert!(err.contains("A.java"), "names the file: {err}");
 
-        let jars = [PathBuf::from("@evil.jar")];
-        let err = run_javac(&javac, &[root.join("A.java")], &jars, &root).unwrap_err();
-        assert!(err.contains("@evil.jar"), "names the entry: {err}");
+        for entry in [
+            "@evil.jar",
+            "-J-javaagent:x.jar",
+            "-J--patch-module=java.base=x",
+            "-foo",
+        ] {
+            let jars = [PathBuf::from(entry)];
+            let err = run_javac(&javac, &[root.join("A.java")], &jars, &root).unwrap_err();
+            assert!(err.contains(entry), "names the entry: {err}");
+        }
 
         assert!(!marker.exists(), "javac must not have been started");
         std::fs::remove_dir_all(&root).ok();
